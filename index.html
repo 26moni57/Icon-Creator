@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Icon Creator</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,'Noto Sans Bengali',Arial; background:#f4f7fb; color:#111; padding:18px;}
+  h1{color:#0d47a1; text-align:center;}
+  .wrap{max-width:920px;margin:18px auto;display:grid;grid-template-columns:320px 1fr;gap:20px;}
+  .card{background:#fff;padding:14px;border-radius:10px;box-shadow:0 3px 12px rgba(0,0,0,.06);}
+  label{display:block;margin-top:10px;font-size:.95rem;color:#333;}
+  input[type="color"], input[type="number"], select, input[type="text"]{width:100%;padding:8px;border-radius:6px;border:1px solid #cbd5e1;margin-top:6px;box-sizing:border-box;}
+  .row{display:flex;gap:8px;margin-top:10px;}
+  button{background:#1976d2;color:#fff;border:none;padding:10px 12px;border-radius:8px;cursor:pointer;}
+  button.secondary{background:#4caf50;}
+  #canvasWrap{display:flex;align-items:center;justify-content:center;height:100%;}
+  canvas{background:transparent;border-radius:12px;}
+  p.hint{font-size:.9rem;color:#555;margin-top:8px;}
+  .download{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
+  @media(max-width:840px){.wrap{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+
+<h1>Icon Creator</h1>
+<div class="wrap">
+  <div class="card">
+    <label>Icon Size (px)</label>
+    <input type="number" id="size" value="512" min="32" max="2048" />
+
+    <label>Shape</label>
+    <select id="shape">
+      <option value="circle">Circle</option>
+      <option value="square">Square</option>
+      <option value="rounded">Rounded Square</option>
+    </select>
+
+    <label>Background Color</label>
+    <input type="color" id="bgColor" value="#1976d2" />
+
+    <label>Text / Emoji</label>
+    <input type="text" id="iconText" placeholder="مث: M অথবা 😀 (এক/দুটি ক্যারেক্টার 추천)" maxlength="4" />
+
+    <label>Text Color</label>
+    <input type="color" id="textColor" value="#ffffff" />
+
+    <label>Font Weight</label>
+    <select id="fontWeight">
+      <option value="700">Bold</option>
+      <option value="600">Semi-Bold</option>
+      <option value="500">Medium</option>
+      <option value="400">Normal</option>
+    </select>
+
+    <label>Padding (%)</label>
+    <input type="number" id="padding" value="12" min="0" max="40" />
+
+    <div class="row">
+      <button id="renderBtn">Render</button>
+      <button id="downloadBtn" class="secondary">Download PNG</button>
+    </div>
+
+    <p class="hint">টিপ: ইমোজি ব্যবহার করলে ভালো দেখায় (একটি বড় ইমোজি)। আকার 512px রাখলেই রিটিনা-র জন্য ভাল।</p>
+  </div>
+
+  <div class="card" id="previewCard">
+    <div id="canvasWrap">
+      <canvas id="iconCanvas" width="512" height="512"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+  const sizeInput = document.getElementById('size');
+  const shapeSel = document.getElementById('shape');
+  const bgColorInput = document.getElementById('bgColor');
+  const textInput = document.getElementById('iconText');
+  const textColorInput = document.getElementById('textColor');
+  const paddingInput = document.getElementById('padding');
+  const fontWeightSel = document.getElementById('fontWeight');
+
+  const canvas = document.getElementById('iconCanvas');
+  const ctx = canvas.getContext('2d', { alpha: true });
+
+  function renderIcon() {
+    const size = Math.max(32, Math.min(2048, parseInt(sizeInput.value) || 512));
+    canvas.width = size;
+    canvas.height = size;
+
+    const bg = bgColorInput.value || '#1976d2';
+    const shape = shapeSel.value;
+    const padPerc = Math.max(0, Math.min(40, parseInt(paddingInput.value) || 12));
+    const pad = Math.round(size * (padPerc / 100));
+    const inner = { x: pad, y: pad, w: size - pad*2, h: size - pad*2 };
+
+    // clear
+    ctx.clearRect(0,0,size,size);
+
+    // draw background shape
+    ctx.fillStyle = bg;
+    if(shape === 'circle') {
+      const cx = size/2, r = inner.w/2;
+      ctx.beginPath();
+      ctx.arc(cx, cx, r, 0, Math.PI*2);
+      ctx.closePath();
+      ctx.fill();
+    } else if(shape === 'square'){
+      ctx.fillRect(inner.x, inner.y, inner.w, inner.h);
+    } else { // rounded
+      const r = Math.max(6, Math.round(size * 0.08));
+      roundRect(ctx, inner.x, inner.y, inner.w, inner.h, r, true, false);
+    }
+
+    // draw optional border/shadow for depth (subtle)
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgba(0,0,0,0.04)';
+    ctx.fillRect(0, size - Math.round(size*0.06), size, Math.round(size*0.06));
+    ctx.restore();
+
+    // draw text / emoji
+    const txt = (textInput.value || '').trim();
+    if(txt) {
+      // choose font size proportional
+      // emoji often needs larger font to appear crisp
+      let fontSize = Math.round(inner.w * 0.6);
+      // clamp
+      fontSize = Math.max(12, Math.min(size, fontSize));
+      const weight = fontWeightSel.value || '700';
+      ctx.fillStyle = textColorInput.value || '#fff';
+      // Use system emoji-supporting font stack
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `${weight} ${fontSize}px -apple-system, 'Segoe UI Emoji', 'Noto Color Emoji', 'Noto Sans Bengali', 'Arial'`;
+      ctx.fillText(txt, size/2, size/2 + Math.round(size*0.02));
+    }
+  }
+
+  // helper rounded rect
+  function roundRect(ctx, x, y, width, height, radius, fill, stroke) {
+    if (typeof stroke === 'undefined') { stroke = true; }
+    if (typeof radius === 'undefined') { radius = 5; }
+    if (typeof radius === 'number') {
+      radius = {tl: radius, tr: radius, br: radius, bl: radius};
+    } else {
+      var defaultRadius = {tl: 0, tr: 0, br: 0, bl: 0};
+      for (var side in defaultRadius) {
+        radius[side] = radius[side] || defaultRadius[side];
+      }
+    }
+    ctx.beginPath();
+    ctx.moveTo(x + radius.tl, y);
+    ctx.lineTo(x + width - radius.tr, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + radius.tr);
+    ctx.lineTo(x + width, y + height - radius.br);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - radius.br, y + height);
+    ctx.lineTo(x + radius.bl, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - radius.bl);
+    ctx.lineTo(x, y + radius.tl);
+    ctx.quadraticCurveTo(x, y, x + radius.tl, y);
+    ctx.closePath();
+    if (fill) { ctx.fill(); }
+    if (stroke) { ctx.stroke(); }
+  }
+
+  // initial render
+  document.getElementById('renderBtn').addEventListener('click', renderIcon);
+  // live preview when changing inputs
+  [sizeInput, shapeSel, bgColorInput, textInput, textColorInput, paddingInput, fontWeightSel].forEach(el=>{
+    el.addEventListener('input', () => {
+      // small debounce for size changes
+      if(el === sizeInput) { setTimeout(renderIcon, 50); } else renderIcon();
+    });
+  });
+
+  // download logic
+  document.getElementById('downloadBtn').addEventListener('click', () => {
+    renderIcon(); // ensure latest
+    const size = canvas.width;
+    // create anchor to download PNG
+    const link = document.createElement('a');
+    link.download = `icon_${size}x${size}.png`;
+    // Use toDataURL with png
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+
+  // initial call
+  renderIcon();
+</script>
+
+</body>
+</html>
